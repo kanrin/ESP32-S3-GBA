@@ -17,14 +17,15 @@
 #include "font8x8.h"
 
 enum { WIDTH = 480, STRIP_HEIGHT = 8, PIXEL_SIZE = 3, SCALE = 2, TEXT_X = 8 };
-enum { GAME_WIDTH = 240, GAME_HEIGHT = 160, GAME_X = (WIDTH - GAME_WIDTH) / 2,
-       GAME_Y = (DISPLAY_HEIGHT - GAME_HEIGHT) / 2 };
+enum { MAX_GAME_WIDTH = 240, MAX_GAME_HEIGHT = 160 };
 static esp_lcd_panel_io_handle_t panel;
 static SemaphoreHandle_t transfer_done;
 static uint8_t *pixels;
 static SemaphoreHandle_t frame_slot;
 static TaskHandle_t frame_task;
 static uint16_t *game_frame;
+static int frame_width;
+static int frame_height;
 static atomic_bool transfer_failed;
 static const char *TAG = "ili9488";
 static void display_game_task(void *context);
@@ -44,7 +45,7 @@ esp_err_t selector_display_init(void)
     transfer_done = xSemaphoreCreateBinary();
     pixels = heap_caps_malloc(WIDTH * STRIP_HEIGHT * PIXEL_SIZE, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     frame_slot = xSemaphoreCreateBinary();
-    game_frame = heap_caps_malloc(GAME_WIDTH * GAME_HEIGHT * sizeof(*game_frame), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    game_frame = heap_caps_malloc(MAX_GAME_WIDTH * MAX_GAME_HEIGHT * sizeof(*game_frame), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!transfer_done || !pixels || !frame_slot || !game_frame) {
         ret = ESP_ERR_NO_MEM;
         goto fail;
@@ -168,16 +169,18 @@ static void display_game_task(void *context)
 {
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        for (int y = 0; y < GAME_HEIGHT; y += STRIP_HEIGHT) {
-            const uint16_t *source = game_frame + y * GAME_WIDTH;
+        for (int y = 0; y < frame_height; y += STRIP_HEIGHT) {
+            int height = frame_height - y < STRIP_HEIGHT ? frame_height - y : STRIP_HEIGHT;
+            const uint16_t *source = game_frame + y * frame_width;
             uint8_t *out = pixels;
-            for (int i = 0; i < GAME_WIDTH * STRIP_HEIGHT; i++) {
+            for (int i = 0; i < frame_width * height; i++) {
                 uint16_t color = *source++;
                 *out++ = ((color >> 8) & 0xf8) | ((color >> 13) & 4);
                 *out++ = (color >> 3) & 0xfc;
                 *out++ = ((color << 3) & 0xf8) | ((color >> 2) & 4);
             }
-            if (!send_strip(GAME_X, GAME_Y + y, GAME_WIDTH, STRIP_HEIGHT)) {
+            if (!send_strip((WIDTH - frame_width) / 2, (DISPLAY_HEIGHT - frame_height) / 2 + y,
+                            frame_width, height)) {
                 break;
             }
         }
@@ -185,14 +188,20 @@ static void display_game_task(void *context)
     }
 }
 
-bool selector_display_offer_frame(const uint16_t *frame, size_t pitch)
+bool selector_display_offer_frame(const uint16_t *frame, size_t pitch, int width, int height)
 {
+    if (width <= 0 || width > MAX_GAME_WIDTH || (width % 4) != 0 || height <= 0 || height > MAX_GAME_HEIGHT ||
+        pitch < (size_t)width * sizeof(*frame)) {
+        return false;
+    }
     if (!selector_display_available() || xSemaphoreTake(frame_slot, 0) != pdTRUE) {
         return false;
     }
     const uint8_t *row = (const uint8_t *)frame;
-    for (int y = 0; y < GAME_HEIGHT; y++) {
-        memcpy(game_frame + y * GAME_WIDTH, row, GAME_WIDTH * sizeof(*frame));
+    frame_width = width;
+    frame_height = height;
+    for (int y = 0; y < height; y++) {
+        memcpy(game_frame + y * width, row, width * sizeof(*frame));
         row += pitch;
     }
     xTaskNotifyGive(frame_task);

@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 
 #include "gba_game.h"
+#include "gb_game.h"
 #include "keypad.h"
 #include "libretro.h"
 #include "rom_library.h"
@@ -29,6 +30,7 @@ static TaskHandle_t ui_task_handle;
 static char selected_name[ROM_NAME_SIZE];
 static size_t selected;
 static view_t view;
+static rom_format_t running_format;
 static uint32_t blocked_keys;
 static int64_t next_frame_us;
 static int64_t stats_start_us;
@@ -49,7 +51,8 @@ static void storage_task(void *context)
 static void title_text(char *output, const char *name, size_t limit)
 {
     const size_t name_length = strlen(name);
-    const size_t end = name_length > 4 ? name_length - 4 : 0;
+    const size_t suffix = rom_format(name) == ROM_FORMAT_GB ? 3 : 4;
+    const size_t end = name_length > suffix ? name_length - suffix : 0;
     size_t i = 0;
     size_t n = 0;
     while (i < end && n < limit) {
@@ -73,9 +76,10 @@ static void draw_row(size_t index)
     bool focused = index == selected;
     char line[DISPLAY_TEXT_COLUMNS + 1] = "";
     if (index < library->count) {
-        line[0] = focused ? '>' : ' ';
-        line[1] = ' ';
-        title_text(line + 2, library->names[index], DISPLAY_TEXT_COLUMNS - 2);
+        const char *name = library->names[index];
+        int prefix = snprintf(line, sizeof(line), "%c%-3s ", focused ? '>' : ' ',
+                              rom_format(name) == ROM_FORMAT_GB ? "GB" : "GBA");
+        title_text(line + prefix, name, DISPLAY_TEXT_COLUMNS - prefix);
     }
     selector_display_band(HEADER_HEIGHT + row * ROW_HEIGHT, ROW_HEIGHT,
                           focused ? FOCUS : (row % 2 ? ALT_ROW : ROW), WHITE, line);
@@ -91,7 +95,7 @@ static void draw_list(size_t previous, bool full)
     size_t page = selected / ROWS;
     char line[DISPLAY_TEXT_COLUMNS + 1];
     if (full) {
-        snprintf(line, sizeof(line), "GBA LIBRARY       %3u%s ROMS", (unsigned)library->count,
+        snprintf(line, sizeof(line), "GAME LIBRARY      %3u%s ROMS", (unsigned)library->count,
                  library->truncated ? "+" : "");
         selector_display_band(0, HEADER_HEIGHT, PANEL, WHITE, line);
     }
@@ -119,7 +123,7 @@ static void scan_library(void)
 {
     view = VIEW_SCAN;
     xTaskNotify(storage_task_handle, REQUEST_SCAN, eSetValueWithOverwrite);
-    draw_message("GBA LIBRARY", "Scanning microSD...", "");
+    draw_message("GAME LIBRARY", "Scanning microSD...", "");
 }
 
 static void finish_scan(rom_result_t result)
@@ -136,7 +140,7 @@ static void finish_scan(rom_result_t result)
         view = VIEW_LIST;
         draw_list(selected, true);
     } else {
-        const char *message = "No .gba files in /roms";
+        const char *message = "No GB or GBA ROMs in /roms";
         if (result == ROM_NO_CARD) {
             message = "SD card unavailable";
         } else if (result == ROM_NO_DIRECTORY) {
@@ -145,13 +149,22 @@ static void finish_scan(rom_result_t result)
             message = "SD read failed";
         }
         view = VIEW_RETRY;
-        draw_message("GBA LIBRARY", message, "A:RETRY  MENU:SCAN");
+        draw_message("GAME LIBRARY", message, "A:RETRY  MENU:SCAN");
     }
 }
 
 static void present_game_frame(const uint16_t *pixels, size_t pitch)
 {
-    submitted_frames += selector_display_offer_frame(pixels, pitch);
+    bool game_boy = running_format == ROM_FORMAT_GB;
+    submitted_frames += selector_display_offer_frame(pixels, pitch, game_boy ? GB_WIDTH : 240,
+                                                      game_boy ? GB_HEIGHT : 160);
+}
+
+static void close_game(void)
+{
+    if (running_format == ROM_FORMAT_GB) gb_game_close();
+    else gba_game_close();
+    running_format = ROM_FORMAT_UNKNOWN;
 }
 
 static void enter_game(void)
@@ -168,16 +181,20 @@ static void enter_game(void)
 static void finish_check(rom_result_t result)
 {
     if (result == ROM_OK) {
-        draw_message("GBA LIBRARY", "Loading game...", "");
-        if (gba_game_start(selected_name, present_game_frame)) {
+        draw_message("GAME LIBRARY", "Loading game...", "");
+        rom_format_t format = rom_format(selected_name);
+        bool loaded = format == ROM_FORMAT_GB ? gb_game_start(selected_name, present_game_frame)
+                                              : gba_game_start(selected_name, present_game_frame);
+        if (loaded) {
+            running_format = format;
             enter_game();
         } else {
             view = VIEW_INVALID;
-            draw_message("LOAD ERROR", "Cannot open game or save", "B:BACK  MENU:SCAN");
+            draw_message("LOAD ERROR", "Unsupported game or bad save", "B:BACK  MENU:SCAN");
         }
     } else if (result == ROM_INVALID) {
         view = VIEW_INVALID;
-        draw_message("ROM ERROR", "Invalid or oversized GBA ROM", "B:BACK  MENU:SCAN");
+        draw_message("ROM ERROR", "Invalid or unsupported ROM", "B:BACK  MENU:SCAN");
     } else {
         view = VIEW_RETRY;
         draw_message("ROM ERROR", "Cannot read selected file", "A:RETRY  MENU:SCAN");
@@ -204,8 +221,9 @@ static void handle_pause(gba_key_t key)
         enter_game();
     } else if (key == KEY_A) {
         draw_pause("Saving...");
-        if (gba_game_save()) {
-            gba_game_close();
+        bool saved = running_format == ROM_FORMAT_GB ? gb_game_save() : gba_game_save();
+        if (saved) {
+            close_game();
             view = VIEW_LIST;
             draw_list(selected, true);
         } else {
@@ -231,11 +249,15 @@ static void run_game_frame(void)
             joypad |= 1U << map[key];
         }
     }
-    if (!gba_game_run(joypad, selector_display_frame_ready())) {
+    bool render = selector_display_frame_ready();
+    bool game_boy = running_format == ROM_FORMAT_GB;
+    bool running = game_boy ? gb_game_run(joypad, render) : gba_game_run(joypad, render);
+    if (!running) {
         selector_display_wait_frame();
-        gba_game_close();
+        close_game();
         view = VIEW_RETRY;
-        draw_message("ROM ERROR", "SD card read interrupted", "A:RETRY  MENU:SCAN");
+        draw_message("ROM ERROR", game_boy ? "GB execution or read error" : "SD card read interrupted",
+                     "A:RETRY  MENU:SCAN");
         return;
     }
     // One GBA frame is 280896 cycles at 16.78 MHz (~59.73 Hz).
@@ -281,7 +303,7 @@ static void handle_key(gba_key_t key)
     if (key == KEY_A) {
         view = VIEW_CHECK;
         xTaskNotify(storage_task_handle, REQUEST_CHECK, eSetValueWithOverwrite);
-        draw_message("GBA LIBRARY", "Checking ROM...", "");
+        draw_message("GAME LIBRARY", "Checking ROM...", "");
         return;
     }
 

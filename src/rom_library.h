@@ -2,12 +2,28 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <strings.h>
 
 #define SD_MOUNT_POINT "/sdcard"
 #define ROM_DIRECTORY SD_MOUNT_POINT "/roms"
 #define ROM_NAME_SIZE 256
 #define ROM_PATH_SIZE (sizeof(ROM_DIRECTORY) + ROM_NAME_SIZE)
 #define ROM_LIMIT 512
+
+typedef enum { ROM_FORMAT_UNKNOWN, ROM_FORMAT_GBA, ROM_FORMAT_GB } rom_format_t;
+
+static inline rom_format_t rom_format(const char *name)
+{
+    const char *suffix = strrchr(name, '.');
+    if (!suffix || suffix == name) return ROM_FORMAT_UNKNOWN;
+    if (strcasecmp(suffix, ".gba") == 0) return ROM_FORMAT_GBA;
+    if (strcasecmp(suffix, ".gb") == 0) return ROM_FORMAT_GB;
+    return ROM_FORMAT_UNKNOWN;
+}
+
+bool gb_rom_header_valid(const uint8_t *header, size_t length, size_t file_size);
 
 typedef struct {
     size_t count;

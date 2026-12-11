@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include <assert.h>
+#include <unistd.h>
 
 #include "../src/rom_library.h"
 #undef SD_MOUNT_POINT
