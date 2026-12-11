@@ -1,0 +1,29 @@
+menu "GBA SPI peripherals"
+
+    config GBA_SD_CLOCK_MHZ
+        int "microSD transfer clock (MHz)"
+        range 1 20
+        default 4
+
+    config GBA_TFT_CLOCK_MHZ
+        int "ILI9488 SPI clock (MHz)"
+        range 1 20
+        default 10
+
+    config GBA_TFT_BGR
+        bool "Use ILI9488 BGR panel order"
+        default y
+
+    config GBA_TFT_ROTATE_180
+        bool "Rotate landscape display by 180 degrees"
+        default n
+
+    config GBA_TFT_INVERT
+        bool "Enable ILI9488 display inversion"
+        default n
+
+    config GBA_SPI_DIAGNOSTIC_BOOT
+        bool "Open SPI diagnostics at boot without holding SELECT"
+        default n
+
+endmenu
