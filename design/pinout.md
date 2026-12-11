@@ -1,6 +1,6 @@
-# ESP32-S3-DevKitM-1 GPIO 与针脚接线表
+# ESP32-S3-DevKitC-1 N16R8 GPIO 与针脚接线表
 
-括号内的 `J1-6` 表示开发板 J1 排针第 6 脚，`GPIO4` 是同一脚对应的芯片信号编号。接线前按[官方正面图与排针表](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitm-1/user_guide.html#user-guide-s3-devkitm-1-v1-board-front)确认 J1、J3 和第 1 脚的位置。供电条件见[硬件方案](./README.md)。
+括号内的 `J1-4` 表示开发板 J1 排针第 4 脚，对应 `GPIO4`。接线前按[官方正面图与排针表](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html#user-guide-s3-devkitc-1-v1-1-board-front)确认 J1、J3 和第 1 脚的位置。下列排针对应关系适用于初版和 v1.1。供电条件见[硬件方案](./README.md)。
 
 ## 1. ILI9488 SPI 屏幕
 
@@ -10,27 +10,27 @@
 | --- | --- | --- | --- | --- |
 | VCC / VIN | LCD_VCC | 5V（J1-21），限支持 5 V 输入的模块 | 电源 | 若模块要求 3.3 V，使用符合额定电流的 3.3 V 电源 |
 | GND | GND | GND（J1-22） | 地 | 与开发板和背光驱动共地 |
-| SCK / CLK / SCL | LCD_SCLK | GPIO18（J1-20） | 输出 | SPI 时钟；此处 SCL 是 SPI 标识，不是 I²C |
-| SDI / MOSI / SDA / DIN | LCD_MOSI | GPIO17（J1-19） | 输出 | 主控发送数据，连接屏幕 SDI |
-| CS / LCD_CS | LCD_CS_N | GPIO16（J1-18） | 输出 | 低电平选中屏幕 |
-| DC / D-C / RS | LCD_DC | GPIO15（J1-17） | 输出 | 区分命令与像素数据 |
+| SCK / CLK / SCL | LCD_SCLK | GPIO18（J1-11） | 输出 | SPI 时钟；此处 SCL 是 SPI 标识，不是 I²C |
+| SDI / MOSI / SDA / DIN | LCD_MOSI | GPIO17（J1-10） | 输出 | 主控发送数据，连接屏幕 SDI |
+| CS / LCD_CS | LCD_CS_N | GPIO16（J1-9） | 输出 | 低电平选中屏幕 |
+| DC / D-C / RS | LCD_DC | GPIO15（J1-8） | 输出 | 区分命令与像素数据 |
 | RESET / RST / RES | LCD_RST_N | GPIO21（J3-18） | 输出 | 低电平复位，独立于开发板 EN |
 | SDO / MISO / DOUT | 未使用 | 不连接 | — | 本阶段只写屏幕，不读取寄存器 |
 | LED / BL / BLK | 模块背光电源或使能 | 按本文件第 4 节接线 | 依模块定义 | 不可仅凭引脚名称确定电压、极性或驱动方式 |
 
 ```text
-ESP32-S3-DevKitM-1                 ILI9488 SPI 模块
+ESP32-S3-DevKitC-1                 ILI9488 SPI 模块
 J1-21 / 5V ----------------------- VCC（仅适用支持 5 V 的模块）
 J1-22 / GND ---------------------- GND
-J1-20 / GPIO18 ------------------- SCK / CLK
-J1-19 / GPIO17 ------------------- SDI / MOSI
-J1-18 / GPIO16 ------------------- CS
-J1-17 / GPIO15 ------------------- DC / RS
+J1-11 / GPIO18 ------------------- SCK / CLK
+J1-10 / GPIO17 ------------------- SDI / MOSI
+J1-9  / GPIO16 ------------------- CS
+J1-8  / GPIO15 ------------------- DC / RS
 J3-18 / GPIO21 ------------------- RST
 不连接                             SDO / MISO
 按模块规格固定开启                  LED / BL
 
-J3-22 / GPIO47 -- 可选背光控制电路 -- 背光控制端（确认电路后启用）
+J3-17 / GPIO47 -- 可选背光控制电路 -- 背光控制端（确认电路后启用）
 ```
 
 以下 SD 接线以独立卡座为基准。使用屏幕模块自带卡座时，先核对原理图，确认卡座的 SPI 信号独立引出且可接入 SPI3。触摸接口 `T_CLK/T_CS/T_DIN/T_DO/T_IRQ` 暂不接线。
@@ -39,12 +39,12 @@ J3-22 / GPIO47 -- 可选背光控制电路 -- 背光控制端（确认电路后�
 
 4 行为开漏输出，3 列为上拉输入。每个常开按键和自己的二极管串联在表中对应的行与列之间。R2 / C2 预留，开关和二极管均留空。
 
-| 行线（开漏输出） | C0 / GPIO8（J1-10） | C1 / GPIO9（J1-11） | C2 / GPIO10（J1-12） |
+| 行线（开漏输出） | C0 / GPIO8（J1-12） | C1 / GPIO9（J1-15） | C2 / GPIO10（J1-16） |
 | --- | --- | --- | --- |
-| R0 / GPIO4（J1-6） | 上 UP | 下 DOWN | 左 LEFT |
-| R1 / GPIO5（J1-7） | 右 RIGHT | A | B |
-| R2 / GPIO6（J1-8） | L | R | 预留 |
-| R3 / GPIO7（J1-9） | START | SELECT | MENU |
+| R0 / GPIO4（J1-4） | 上 UP | 下 DOWN | 左 LEFT |
+| R1 / GPIO5（J1-5） | 右 RIGHT | A | B |
+| R2 / GPIO6（J1-6） | L | R | 预留 |
+| R3 / GPIO7（J1-7） | START | SELECT | MENU |
 
 以下为 UP 的接线示例。其他 10 键使用相同电路，每个按键各配一只二极管，同一列的按键共用该列的上拉电阻。
 
@@ -65,19 +65,19 @@ microSD 使用 `SPI3_HOST`，卡座与 ESP32-S3 均使用 3.3 V 逻辑。下表�
 | microSD 脚号 | 卡端名称 / SPI 模块丝印 | 开发板连接 | 说明 |
 | --- | --- | --- | --- |
 | 1 | DAT2 | 不接 GPIO | 裸卡座用 10 kΩ 上拉到 3.3 V |
-| 2 | DAT3 / CS | GPIO14（J1-16） | 低电平片选，10 kΩ 上拉到 3.3 V，确保上电未选中 |
-| 3 | CMD / DI / MOSI | GPIO11（J1-13） | ESP32-S3 输出，10 kΩ 上拉到 3.3 V |
+| 2 | DAT3 / CS | GPIO14（J1-20） | 低电平片选，10 kΩ 上拉到 3.3 V，确保上电未选中 |
+| 3 | CMD / DI / MOSI | GPIO11（J1-17） | ESP32-S3 输出，10 kΩ 上拉到 3.3 V |
 | 4 | VDD / 3V3 | 3V3（J1-1） | 核算开发板稳压器余量，卡座附近加 100 nF 和约 10 µF 去耦 |
-| 5 | CLK / SCK | GPIO12（J1-14） | ESP32-S3 输出时钟 |
+| 5 | CLK / SCK | GPIO12（J1-18） | ESP32-S3 输出时钟 |
 | 6 | VSS / GND | GND（J1-22 或 J3-1） | 与开发板共地 |
-| 7 | DAT0 / DO / MISO | GPIO13（J1-15） | ESP32-S3 输入，10 kΩ 上拉到 3.3 V |
+| 7 | DAT0 / DO / MISO | GPIO13（J1-19） | ESP32-S3 输入，10 kΩ 上拉到 3.3 V |
 | 8 | DAT1 | 不接 GPIO | 裸卡座用 10 kΩ 上拉到 3.3 V |
 
 裸卡座的 CMD 和 DAT0～DAT3 各用一只 10 kΩ 上拉电阻。使用成品模块时，核对已有的上拉电阻和去耦电容，再补齐缺少的元件。卡座的机械检测开关 CD 如有引出可留空，固件通过初始化结果判断卡是否可用。
 
 ## 4. 背光接线条件
 
-GPIO47（J3-22）定义为 `LCD_BL_CTRL`，**默认不连接、不启用 PWM**。先根据实际屏幕资料确定 LED/BL 的电路类型，再选择接法：
+GPIO47（J3-17）定义为 `LCD_BL_CTRL`，**默认不连接、不启用 PWM**。先根据实际屏幕资料确定 LED/BL 的电路类型，再选择接法：
 
 | 实际屏幕接口 | 基础阶段接法 | 启用 GPIO47 时的要求 |
 | --- | --- | --- |
@@ -146,14 +146,14 @@ MOSFET 应在 3.3 V 栅极驱动下具有合适的导通电阻，电流和耐压
 | GPIO11～14 | microSD MOSI、SCK、MISO、CS |
 | GPIO15、16、17、18、21 | LCD DC、CS、MOSI、SCLK、RST |
 | GPIO47 | 可选背光控制预留 |
-| GPIO1、2、38 | 未分配，后续扩展候选 |
+| GPIO1、2 | 未分配，后续扩展候选 |
 | GPIO0、3、45、46 | 启动配置相关，避开 |
 | GPIO19、20 | 保留原生 USB D− / D+ |
-| GPIO27～32 | 未引出到排针 |
-| GPIO26、33～37 | J3 已引出，暂不分配。复用前核对模组存储器连接 |
-| GPIO48 | 板载 RGB LED（J3-21） |
+| GPIO26～34 | 未引出到排针 |
+| GPIO35～37 | 已引出到 J3，N16R8 的 Octal PSRAM 占用，留空 |
+| GPIO38、48 | 分别为 v1.1 和初版的板载 RGB LED（J3-10、J3-16），均留空 |
 | GPIO39～42 | 保留外部 JTAG 调试 |
 | GPIO43、44 | 保留 UART0 TX / RX |
-| EN / RST | 开发板复位（J3-2） |
+| EN / RST | 开发板复位（J1-3） |
 
 屏幕使用 5 个 GPIO，按键矩阵使用 7 个 GPIO，microSD 使用 4 个 GPIO，共 16 个必需信号 GPIO。另有 1 个可选背光 GPIO。

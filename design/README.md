@@ -1,15 +1,15 @@
 # ESP32-S3 GBA 基础开发板硬件方案
 
-V0.4（2026-12-11）。采用 ESP32-S3-DevKitM-1，尚未进行实物验证。
+V0.5（2026-12-11）。采用 ESP32-S3-DevKitC-1 N16R8，尚未进行实物验证。
 
 ## 1. 设计范围与基准
 
-使用 ESP32-S3-DevKitM-1、ILI9488 SPI 屏幕、SPI microSD 和 4×3 按键矩阵搭建 GBA 掌机原型。矩阵安装 11 个常开按键，预留 1 个键位，以 7 个 GPIO 完成扫描。
+使用 ESP32-S3-DevKitC-1 N16R8、ILI9488 SPI 屏幕、SPI microSD 和 4×3 按键矩阵搭建 GBA 掌机原型。矩阵安装 11 个常开按键，预留 1 个键位，以 7 个 GPIO 完成扫描。
 
 | 项目 | 基准配置 |
 | --- | --- |
-| 主控开发板 | Espressif ESP32-S3-DevKitM-1 v1，使用 ESP32-S3-MINI-1 或 MINI-1U 模组 |
-| 板载存储与内存 | 官方指南列出的 ESP32-S3FN8 配置为 8 MB Quad SPI Flash，无 PSRAM |
+| 主控开发板 | Espressif ESP32-S3-DevKitC-1，使用 ESP32-S3-WROOM-1-N16R8 模组 |
+| 板载存储与内存 | 16 MB Flash、8 MB Octal PSRAM，PSRAM 配置为 80 MHz |
 | 可移除存储 | 3.3 V microSD，使用独立 SPI3 总线，存放游戏 ROM 和存档 |
 | 显示屏 | ILI9488、4 线 SPI、480 × 320 横屏；常见为 3.5 英寸模块 |
 | 方向输入 | 上、下、左、右，共 4 个常开按键，接入矩阵 |
@@ -19,17 +19,19 @@ V0.4（2026-12-11）。采用 ESP32-S3-DevKitM-1，尚未进行实物验证。
 | 供电 | 原型阶段由开发板 USB 口输入 5 V，所有部件共地 |
 | 开发与下载 | 保留板载 USB 转串口通路及 ESP32-S3 原生 USB 引脚 |
 
-接线按 DevKitM-1 v1 官方 J1/J3 排针编号。固件以 8 MB Flash、关闭 PSRAM 为默认配置。若实物模组丝印为 `N4R2`，MINI-1/1U 数据手册对应 4 MB Flash、2 MB Quad SPI PSRAM，应按实物调整 Flash、分区表及 PSRAM 配置。
+接线按 DevKitC-1 官方 J1/J3 排针编号。初版与 v1.1 的排针编号相同，板载 RGB LED 分别使用 GPIO48 和 GPIO38。
 
 屏幕尚无具体模块型号，本文假定使用带稳压、允许 5 V VCC 输入且与 3.3 V 主控逻辑兼容的成品模块。若实际模块要求 3.3 V 供电，应按其规格改接供电，并核算开发板稳压器余量。裸屏不属于本方案的直接接线对象。
 
 详细引脚表、接线网络、按键电路和背光条件见[针脚接线表](./pinout.md)。
 
+游戏库、ROM 扫描和启动流程见 [GBA 游戏选择设计](./gba-selector.md)。
+
 ## 2. 系统结构
 
 ```mermaid
 flowchart LR
-    USB[USB 5 V 电源] --> BOARD[ESP32-S3-DevKitM-1]
+    USB[USB 5 V 电源] --> BOARD[ESP32-S3-DevKitC-1 N16R8]
     BOARD -->|SPI2 时钟、数据及控制信号| LCD[ILI9488 SPI 屏幕]
     BOARD -->|符合模块规格的电源| LCD
     BOARD <-->|SPI3，GPIO11～14| SD[microSD 卡座]
@@ -46,10 +48,10 @@ flowchart LR
 - 矩阵行 R0～R3 使用 GPIO4～7，列 C0～C2 使用 GPIO8～10。逐行扫描，列输入上拉，当前行的按键按下时读到低电平。每键串联二极管以支持游戏多键组合。
 - microSD 使用 SPI3，GPIO11、12、13、14 分别连接 MOSI、SCK、MISO、CS。
 - GPIO0、3、45、46 为启动配置相关引脚，本方案不用于外部按键或屏幕。
-- GPIO27～32 不在开发板排针上。J3 引出的 GPIO26、33～37 暂不分配，后续复用时按实际模组核对存储器连接。
+- GPIO26～34 未引出到排针。GPIO35～37 虽然引出，但 N16R8 的 Octal PSRAM 占用这些引脚。
 - GPIO19、20 保留原生 USB；GPIO43、44 保留 UART0 下载和日志。
-- GPIO39～42 保留外部 JTAG 调试，GPIO48 对应板载 RGB LED。
-- GPIO1、2、38 暂不分配，可用于后续扩展。
+- GPIO39～42 保留外部 JTAG 调试。GPIO38、48 为不同板卡版本的 RGB LED 候选引脚，本方案均留空。
+- GPIO1、2 暂不分配，可用于后续扩展。
 
 ## 4. 显示方案与性能边界
 
@@ -68,7 +70,7 @@ GBA 原生画面为 240 × 160，横屏 480 × 320 可以做整数 2 倍缩放�
 
 2 倍缩放后的 480 × 320 画面若希望每秒发送 60 帧，仅像素数据就需要约 221.2 Mbit/s。因此，本方案适合原型验证，**无法以常规单线 SPI 带宽实现全屏 60 帧/秒**。应将模拟器运行速度与显示刷新率分开，采用跳帧、局部更新或原尺寸显示；需要更高全屏刷新率时，再评估并行屏幕接口。完整 GBA 模拟器的兼容性和运行速度需另外实测。
 
-标准版无 PSRAM，显示缓冲建议使用内部 SRAM 中的 DMA 行缓冲或分块缓冲，按块转换为 RGB666 后发出。480 × 320 的完整 RGB666 帧需要 450 KiB。模拟器移植时需核算内部 RAM 预算，并验证所选核心是否支持从 SD 卡按需读取或缓存 ROM。
+显示传输使用内部 SRAM 中的 DMA 行缓冲或分块缓冲，按块转换为 RGB666 后发出。480 × 320 的完整 RGB666 帧需要 450 KiB。模拟器的大块内存和 ROM 缓存可以显式分配到 PSRAM，按实测决定哪些频繁访问的数据保留在内部 SRAM。
 
 建议先用 10 MHz 或更低的模块允许时钟点亮屏幕，再逐步验证可支持的时钟。SPI 走线尽量短，使用连续、可靠的地线；出现花屏时优先检查供电、接地、时序及接线长度。
 
@@ -102,7 +104,7 @@ GBA 原生画面为 240 × 160，横屏 480 × 320 可以做整数 2 倍缩放�
 
 | 物料 | 数量 | 选型说明 |
 | --- | --- | --- |
-| ESP32-S3-DevKitM-1 | 1 | 核对板卡版本和 MINI-1/1U 模组丝印 |
+| ESP32-S3-DevKitC-1 N16R8 | 1 | 核对板卡版本和 WROOM-1 模组丝印 |
 | ILI9488 SPI 屏幕模块 | 1 | 480 × 320；确认 SPI 接口、供电和背光定义 |
 | 3.3 V SPI microSD 模块或卡座 | 1 | 核对供电、逻辑电平及模块已有上拉和去耦 |
 | microSDHC 卡 | 1 | 建议首测使用 8～32 GB FAT32 卡 |
@@ -118,7 +120,7 @@ GBA 原生画面为 240 × 160，横屏 480 × 320 可以做整数 2 倍缩放�
 ## 9. 上电验证顺序
 
 1. 断电核对屏幕和卡座的电源与地，确认卡座 VDD 接 3.3 V，按[接线表](./pinout.md)检查信号和电源是否接错或短路。
-2. 先仅连接开发板，验证下载和串口日志。按模组丝印检查 Flash 容量，标准版应识别为 8 MB 并关闭 PSRAM。若实物为 N4R2，则核对 4 MB Flash 和 2 MB Quad SPI PSRAM。
+2. 先仅连接开发板，验证下载和串口日志。核对 Flash 为 16 MB、Octal PSRAM 为 8 MB，并确认应用日志显示 PSRAM 已加入分配堆。
 3. 接入屏幕电源与信号，按模块规格开启背光，以低速 SPI 显示红、绿、蓝、白、黑色块，检查方向、色序及像素格式。
 4. 验证屏幕横向为 480 × 320；不同模块的扫描方向、RGB/BGR 和反色设置以实测为准。
 5. 断电检查 11 只二极管方向，再接入矩阵。逐行选中时检查对应列松开为 1、按下为 0，并确认低电平满足 GPIO 输入阈值。验证每个键位及去抖，再同时按 UP、DOWN、RIGHT，确认矩形第四角 A 不会误报。最后验证方向键与 A/B、L/R 的组合、MENU 行为，并确认固件忽略预留键位。
@@ -129,12 +131,12 @@ GBA 原生画面为 240 × 160，横屏 480 × 320 可以做整数 2 倍缩放�
 
 ## 10. 官方资料
 
-- [ESP32-S3-DevKitM-1 开发板指南及 J1/J3 排针定义](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitm-1/user_guide.html#header-block)
-- [ESP32-S3-DevKitM-1 v1 原理图](https://dl.espressif.com/dl/schematics/SCH_ESP32-S3-DEVKITM-1_V1_20210310A.pdf)
+- [ESP32-S3-DevKitC-1 v1.1 开发板指南及 J1/J3 排针定义](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html#header-block)
+- [ESP32-S3-DevKitC-1 v1.1 原理图](https://dl.espressif.com/dl/schematics/SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf)
 - [ESP32-S3 GPIO 限制与存储器、USB 引脚说明](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/gpio.html)
 - [ESP-IDF SPI LCD 接口](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/lcd/spi_lcd.html)
 - [ESP-IDF SD SPI 主机接口](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/sdspi_host.html)
 - [ESP32-S3 SD 卡上拉要求](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/sd_pullup_requirements.html)
-- [ESP32-S3-MINI-1 / MINI-1U 数据手册](https://documentation.espressif.com/esp32-s3-mini-1_mini-1u_datasheet_en.pdf)
+- [ESP32-S3-WROOM-1 / WROOM-1U 数据手册](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)
 
 实际屏幕的原理图、ILI9488 数据手册及开发板厂商原理图应与本方案一起归档，以便在确定实物型号后复核。
