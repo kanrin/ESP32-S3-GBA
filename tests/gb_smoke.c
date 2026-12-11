@@ -74,4 +74,24 @@ int main(void)
     assert(access(GB_SAVE_DIR "/smoke.sav", F_OK) == 0);
     assert(access(SAVE_ROOT "/smoke.sav", F_OK) != 0);
     gb_game_close();
+
+    FILE *file = fopen(ROM_DIRECTORY "/smoke.GB", "r+b");
+    uint8_t header[0x150];
+    assert(file && fread(header, 1, sizeof(header), file) == sizeof(header));
+    header[0x147] = 0x19;
+    header[0x148] = 8;
+    header[0x149] = 0;
+    header[0x14d] = 0;
+    for (int i = 0x134; i <= 0x14c; i++) header[0x14d] -= header[i] + 1;
+    rewind(file);
+    assert(fwrite(header, 1, sizeof(header), file) == sizeof(header) && fflush(file) == 0);
+    assert(ftruncate(fileno(file), 8 * 1024 * 1024) == 0);
+    assert(fseek(file, 6 * 1024 * 1024, SEEK_SET) == 0 && fputc(0xa5, file) == 0xA5);
+    assert(fclose(file) == 0);
+    assert(gb_game_start("smoke.GB", read_pixel) && !rom && banks);
+    __gb_write(&gb, 0x2000, 0x80);
+    __gb_write(&gb, 0x3000, 0x01);
+    assert(__gb_read(&gb, 0x4000) == 0xa5);
+    assert(gb_game_run(0, true));
+    gb_game_close();
 }

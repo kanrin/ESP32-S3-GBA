@@ -23,9 +23,9 @@ pio device monitor
 
 ESP-IDF 会优先使用已有的 `sdkconfig.esp32-s3-devkitc-1-n16r8`。如果修改 `sdkconfig.defaults` 后旧配置仍生效，可先备份该生成文件，再将它移出项目根目录并重新构建。`pio run -t clean` 只清理构建产物。
 
-## 选择 GBA ROM
+## 选择 GB 和 GBA ROM
 
-在 FAT32 microSD 根目录创建 `roms` 文件夹并放入未压缩的 `.gba` 文件。按接线表连接 ILI9488 SPI 屏幕、按键矩阵和卡座。上电后游戏库按文件名排列 ROM，每页显示 8 项。
+在 FAT32 microSD 根目录创建 `roms` 文件夹并放入未压缩的 `.gb` 和 `.gba` 文件。上电后共用一个游戏库，每页 8 项，标明 GB 或 GBA。按 A 启动该平台的模拟器，一次运行一个游戏。
 
 | 按键 | 操作 |
 | --- | --- |
@@ -35,9 +35,11 @@ ESP-IDF 会优先使用已有的 `sdkconfig.esp32-s3-devkitc-1-n16r8`。如果�
 | B | 关闭加载错误提示，返回列表并保留焦点 |
 | MENU | 重新挂载 microSD 并扫描 |
 
-游戏中按 `MENU` 打开暂停菜单，上下选择，A 确认，B 继续游戏。选择 `Save and exit` 会将游戏内电池存档写入 `/saves/<ROM 文件名>.sav`，然后返回原选中项。存档写入失败时可以在暂停菜单重试。
+游戏中按 `MENU` 暂停，选择 `Save and exit` 保存退出。GBA 沿用 `/saves/<ROM 文件名>.sav`，GB 使用 `/saves/gb/<ROM 文件名>.sav`。存档写入失败时可以在暂停菜单重试。GB 的 RTC 时钟状态暂不随电池存档持久化。
 
-固件使用 gpSP 解释器和随附的开源 BIOS，读取最大 32 MiB 的原始 `.gba` ROM。游戏画面在现有 SPI 屏上以 240 × 160 居中显示。屏幕忙时跳过绘图，游戏逻辑和按键仍继续执行。串口每 5 秒输出一次模拟帧率和送屏帧率。音频暂未接线。界面使用 ASCII 字库，其他字符以 `?` 显示，读文件时保留原名。核心版本、移植改动及许可见 [gpSP 说明](./components/gpsp/README.md)。
+GBA 由 gpSP 执行，支持最大 32 MiB 的 `.gba`。当前 ROM 缓存为 4 MiB，超出缓存的内容按 32 KiB 分页读卡。黑白 GB 由 Peanut-GB 执行，支持已实现的 ROM、MBC1、MBC2、MBC3 和普通 MBC5 卡带。GB ROM 可按需读取 16 KiB 卡带银行，最高支持 8 MiB。GBC 专用游戏和 `.gbc` 文件暂不支持。[gpSP 说明](./components/gpsp/README.md) · [Peanut-GB 说明](./src/third_party/README.md)
+
+游戏画面居中显示，GB 为 160 × 144，GBA 为 240 × 160。屏幕忙时跳过绘图，游戏逻辑和按键继续执行。串口每 5 秒报告模拟帧率和送屏帧率。音频暂未接线。界面使用 ASCII 字库，其他字符以 `?` 显示，读文件时保留原名。
 
 从旧固件升级时，按上文备份并重新生成 `sdkconfig`，再运行 `pio run -t clean` 和 `pio run -t upload`。新固件需要 PSRAM 外部 BSS、较大的应用分区和 FatFs UTF-8 长文件名配置。
 
@@ -49,7 +51,7 @@ ESP-IDF 会优先使用已有的 `sdkconfig.esp32-s3-devkitc-1-n16r8`。如果�
 
 ## 本机模拟回归
 
-在带 CMake 和 C/C++ 工具链的 macOS 或 Linux 环境下运行以下命令。测试生成自己的 `.gba`，覆盖启动、连续执行、跳过绘图时的按键响应、存档恢复和 ROM 分页读取。
+在带 CMake 和 C/C++ 工具链的 macOS 或 Linux 环境下运行以下命令。测试生成自制 `.gb` 和 `.gba`，覆盖启动、按键和画面、存档恢复及 ROM 分页读取。
 
 ```sh
 cmake -S tests -B .pio/gba-regression -DCMAKE_BUILD_TYPE=Release

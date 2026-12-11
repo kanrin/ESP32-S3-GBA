@@ -3624,7 +3624,7 @@ void gb_reset(struct gb_s *gb)
 	/* Initialise MBC values. */
 	gb->selected_rom_bank = 1;
 	gb->cart_ram_bank = 0;
-	gb->enable_cart_ram = 0;
+	gb->enable_cart_ram = gb->mbc == 0 && gb->cart_ram;
 	gb->cart_mode_select = 0;
 
 	/* Use values as though the boot ROM was already executed. */
@@ -3782,9 +3782,6 @@ enum gb_init_error_e gb_init(struct gb_s *gb,
 		gb->cart_ram = 0;
 		gb->num_ram_banks = 0;
 	}
-
-	if(gb->mbc == 0 && gb->cart_ram)
-		gb->enable_cart_ram = 1;
 
 	/* If MBC3 and number of ROM or RAM banks are larger than 128 or 8,
 	 * respectively, then select MBC3O mode. */
